@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>GraphQL Task Manager</title>
+    <style>
+        body {
+          font-family: Arial, sans-serif;
+          padding: 20px;
+          background: #f4f4f4;
+        }
+
+        h1 {
+          text-align: center;
+          color: #333;
+        }
+
+        #task-form {
+          max-width: 500px;
+          margin: 0 auto 20px auto;
+          background: #fff;
+          padding: 20px;
+          border-radius: 8px;
+        }
+
+        input, textarea, button {
+          width: 100%;
+          margin: 10px 0;
+          padding: 10px;
+          font-size: 16px;
+        }
+
+        #task-list {
+          max-width: 600px;
+          margin: 0 auto;
+        }
+
+        .task {
+          background: #fff;
+          margin-bottom: 10px;
+          padding: 15px;
+          border-radius: 6px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+        }
+
+        .task.completed {
+          background: #e0ffe0;
+          text-decoration: line-through;
+        }
+
+        .actions button {
+          margin-left: 5px;
+          padding: 6px 10px;
+          font-size: 14px;
+        }
+
+        .actions {
+          display: flex;
+          gap: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<h1>📝 GraphQL Task Manager</h1>
+
+<div id="task-form">
+    <input type="text" id="title" placeholder="Task Title" required />
+    <textarea id="description" placeholder="Task Description"></textarea>
+    <button onclick="addTask()">Add Task</button>
+</div>
+
+<div id="task-list"></div>
+
+<script>
+    const endpoint = '/graphql';
+
+    // Fetch and render tasks
+    async function loadTasks() {
+      const query = `
+        query {
+          tasks {
+            id
+            title
+            description
+            completed
+          }
+        }
+      `;
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query })
+      });
+
+      const { data } = await res.json();
+      renderTasks(data.tasks);
+    }
+
+    // Render tasks
+    function renderTasks(tasks) {
+      const list = document.getElementById('task-list');
+      list.innerHTML = '';
+
+      if (tasks.length === 0) {
+        list.innerHTML = '<p style="text-align:center;">No tasks found.</p>';
+        return;
+      }
+
+      tasks.forEach(task => {
+        const taskDiv = document.createElement('div');
+        taskDiv.className = 'task' + (task.completed ? ' completed' : '');
+        taskDiv.innerHTML = `
+          <div>
+            <strong>${task.title}</strong><br/>
+            <small>${task.description || ''}</small>
+          </div>
+          <div class="actions">
+            <button onclick="toggleComplete(${task.id}, ${!task.completed})">
+              ${task.completed ? 'Undo' : 'Complete'}
+            </button>
+            <button onclick="deleteTask(${task.id})" style="color:red;">Delete</button>
+          </div>
+        `;
+        list.appendChild(taskDiv);
+      });
+    }
+
+    // Add task
+    async function addTask() {
+      const title = document.getElementById('title').value.trim();
+      const description = document.getElementById('description').value.trim();
+
+      if (!title) {
+        alert('Task title is required');
+        return;
+      }
+
+      const mutation = `
+        mutation {
+          addTask(title: "${escapeForGraphQL(title)}", description: "${escapeForGraphQL(description)}") {
+            id
+          }
+        }
+      `;
+
+      await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: mutation })
+      });
+
+      document.getElementById('title').value = '';
+      document.getElementById('description').value = '';
+      loadTasks();
+    }
+
+    // Toggle complete
+    async function toggleComplete(id, completed) {
+      const mutation = `
+        mutation {
+          updateTask(id: ${id}, completed: ${completed}) {
+            id
+          }
+        }
+      `;
+
+      await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: mutation })
+      });
+
+      loadTasks();
+    }
+
+    // Delete task
+    async function deleteTask(id) {
+      const mutation = `
+        mutation {
+          deleteTask(id: ${id})
+        }
+      `;
+
+      await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: mutation })
+      });
+
+      loadTasks();
+    }
+
+    // Escape user input for GraphQL (basic)
+    function escapeForGraphQL(str) {
+      return str.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    }
+
+    // Initial load
+    loadTasks();
+</script>
+
+</body>
+</html>
